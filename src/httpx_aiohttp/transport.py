@@ -9,13 +9,14 @@ from logging import warning
 
 import aiohttp
 import httpx
-from aiohttp import BasicAuth, ClientTimeout
+from aiohttp import BasicAuth, ClientTimeout, ConnectionTimeoutError, SocketTimeoutError
 from aiohttp.client import ClientResponse, ClientSession
 
 AIOHTTP_EXC_MAP = {
     aiohttp.ServerTimeoutError: httpx.TimeoutException,
-    aiohttp.SocketTimeoutError: httpx.ReadTimeout,
-    aiohttp.ClientConnectionError: httpx.ConnectTimeout,
+    SocketTimeoutError: httpx.ReadTimeout,
+    ConnectionTimeoutError: httpx.ConnectTimeout,
+    aiohttp.ClientConnectionError: httpx.ConnectError,
     aiohttp.ClientConnectorError: httpx.ConnectError,
     aiohttp.ClientPayloadError: httpx.ReadError,
     aiohttp.ClientProxyConnectionError: httpx.ProxyError,
