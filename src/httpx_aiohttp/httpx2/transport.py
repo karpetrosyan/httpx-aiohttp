@@ -9,6 +9,7 @@ from logging import warning
 
 import aiohttp
 import httpx2 as httpx
+import yarl
 from aiohttp import BasicAuth, ClientTimeout, ConnectionTimeoutError, SocketTimeoutError
 from aiohttp.client import ClientResponse, ClientSession
 
@@ -165,7 +166,7 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
 
             response = await self.client.request(
                 method=request.method,
-                url=str(request.url) if request.url else "https://127.0.0.1:8000/",
+                url=yarl.URL(str(request.url) if request.url else "https://127.0.0.1:8000/", encoded=True),
                 headers=request.headers,
                 skip_auto_headers=("User-Agent", "Accept", "Accept-Encoding", "Content-Type"),
                 data=data,

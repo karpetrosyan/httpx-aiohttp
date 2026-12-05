@@ -122,3 +122,30 @@ async def test_removed_default_headers_are_not_readded(client_cls) -> None:
 
     for header in ("User-Agent", "Accept", "Accept-Encoding", "Content-Type"):
         assert header not in seen_headers[0]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("client_cls", [HttpxAiohttpClient, Httpx2AiohttpClient])
+async def test_url_is_not_rewritten(client_cls) -> None:
+    seen_paths = []
+
+    async def handler(request: web.Request) -> web.Response:
+        seen_paths.append(request.raw_path)
+        return web.Response()
+
+    app = web.Application()
+    app.router.add_get("/{tail:.*}", handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "localhost", 0)
+    await site.start()
+    port = runner.addresses[0][1]
+
+    try:
+        async with client_cls() as client:
+            request = client.build_request("GET", f"http://localhost:{port}/a%7Eb%41?x=%7E&y=[1]")
+            await client.send(request)
+    finally:
+        await runner.cleanup()
+
+    assert seen_paths == [request.url.raw_path.decode()]
