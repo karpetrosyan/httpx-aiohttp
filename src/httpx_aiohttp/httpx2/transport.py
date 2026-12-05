@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import ssl
 import typing
 import typing as t
 from importlib import metadata
-from logging import warning
 
 import aiohttp
 import httpx2 as httpx
@@ -31,6 +31,8 @@ if metadata.version("aiohttp") >= "3.10.0":
             aiohttp.client_exceptions.InvalidUrlClientError: httpx.UnsupportedProtocol,  # type: ignore[reportAttributeAccessIssue]
         }
     )
+
+logger = logging.getLogger(__name__)
 
 SOCKET_OPTION = t.Union[
     t.Tuple[int, int, int],
@@ -97,7 +99,7 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
         if http2:
             if not http1:
                 raise httpx.UnsupportedProtocol("HTTP/2 is not supported by aiohttp transport, use HTTP/1.1 instead.")
-            warning("HTTP/2 is not supported by aiohttp transport, using HTTP/1.1 instead.")
+            logger.warning("HTTP/2 is not supported by aiohttp transport, using HTTP/1.1 instead.")
 
         ssl_context = httpx.create_ssl_context(
             verify=verify,

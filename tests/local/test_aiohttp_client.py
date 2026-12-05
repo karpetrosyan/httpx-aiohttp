@@ -221,3 +221,10 @@ async def test_keepalive_expiry_none_reuses_connection(client_cls, httpx_module)
         await runner.cleanup()
 
     assert response.status_code == 200
+
+
+@pytest.mark.parametrize("transport_module", [transport, httpx2_transport])
+def test_http2_warning_does_not_use_root_logger(transport_module, caplog) -> None:
+    transport_module.AiohttpTransport(http2=True)
+
+    assert [record.name for record in caplog.records] == [transport_module.__name__]
