@@ -126,7 +126,7 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
                     "limit": self.limits.max_connections,
                 }
                 if self.limits.max_connections is not None
-                else {}
+                else {"limit": 0}
             )
             if self.uds:
                 connector = aiohttp.UnixConnector(

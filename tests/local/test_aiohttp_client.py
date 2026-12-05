@@ -185,3 +185,14 @@ async def test_pool_timeout_does_not_cap_connect(client_cls, transport_module, h
         await runner.cleanup()
 
     assert response.status_code == 200
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("transport_module,httpx_module", [(transport, httpx), (httpx2_transport, httpx2)])
+async def test_max_connections_none_means_unlimited(transport_module, httpx_module) -> None:
+    session = transport_module.AiohttpTransport(limits=httpx_module.Limits(max_connections=None)).get_client()
+
+    try:
+        assert session.connector.limit == 0
+    finally:
+        await session.close()
