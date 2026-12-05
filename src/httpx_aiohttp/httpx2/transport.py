@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import contextlib
 import logging
 import ssl
@@ -10,7 +11,7 @@ from importlib import metadata
 import aiohttp
 import httpx2 as httpx
 import yarl
-from aiohttp import BasicAuth, ClientTimeout, ConnectionTimeoutError, SocketTimeoutError
+from aiohttp import ClientTimeout, ConnectionTimeoutError, SocketTimeoutError
 from aiohttp.client import ClientResponse, ClientSession
 
 AIOHTTP_EXC_MAP = {
@@ -159,6 +160,22 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
         timeout = request.extensions.get("timeout", {})
         sni_hostname = request.extensions.get("sni_hostname")
 
+        headers = request.headers
+        proxy_headers = self.proxy.headers if self.proxy else None
+
+        if self.proxy and self.proxy.raw_auth:
+            # aiohttp's BasicAuth and proxy_auth are deprecated, and
+            # encode_basic_auth() is not available in older aiohttp versions.
+            credentials = base64.b64encode(b":".join(self.proxy.raw_auth)).decode()
+            # aiohttp sends proxy_headers only with CONNECT, so for plain HTTP
+            # the header has to go on the request itself.
+            if request.url.scheme == "https":
+                proxy_headers = self.proxy.headers.copy()
+                proxy_headers["Proxy-Authorization"] = f"Basic {credentials}"
+            else:
+                headers = request.headers.copy()
+                headers["Proxy-Authorization"] = f"Basic {credentials}"
+
         with map_aiohttp_exceptions():
             data: t.Union[bytes, httpx.AsyncByteStream, None]
             try:
@@ -168,12 +185,12 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
 
             except httpx.RequestNotRead:
                 data = request.stream  # type: ignore
-                request.headers.pop("transfer-encoding", None)  # handled by aiohttp
+                headers.pop("transfer-encoding", None)  # handled by aiohttp
 
             response = await self.client.request(
                 method=request.method,
                 url=yarl.URL(str(request.url) if request.url else "https://127.0.0.1:8000/", encoded=True),
-                headers=request.headers,
+                headers=headers,
                 skip_auto_headers=("User-Agent", "Accept", "Accept-Encoding", "Content-Type"),
                 data=data,
                 allow_redirects=False,
@@ -186,10 +203,7 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
                 ),
                 server_hostname=sni_hostname,
                 proxy=str(self.proxy.url) if self.proxy else None,
-                proxy_auth=BasicAuth(self.proxy.auth[0], self.proxy.auth[1])
-                if self.proxy and self.proxy.auth
-                else None,
-                proxy_headers=self.proxy.headers if self.proxy else None,
+                proxy_headers=proxy_headers,
             ).__aenter__()
 
         extensions = {"http_version": b"HTTP/1.1"}

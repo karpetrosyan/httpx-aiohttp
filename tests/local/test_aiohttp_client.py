@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import warnings
 from unittest.mock import patch
 
 import aiohttp
@@ -228,3 +229,88 @@ def test_http2_warning_does_not_use_root_logger(transport_module, caplog) -> Non
     transport_module.AiohttpTransport(http2=True)
 
     assert [record.name for record in caplog.records] == [transport_module.__name__]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("client_cls", [HttpxAiohttpClient, Httpx2AiohttpClient])
+async def test_proxy_auth_is_sent_without_deprecated_api(client_cls) -> None:
+    seen_headers = []
+
+    async def handler(request: web.Request) -> web.Response:
+        seen_headers.append(request.headers.get("Proxy-Authorization"))
+        return web.Response()
+
+    app = web.Application()
+    app.router.add_get("/{tail:.*}", handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "localhost", 0)
+    await site.start()
+    port = runner.addresses[0][1]
+
+    try:
+        async with client_cls(proxy=f"http://user:pass@localhost:{port}") as client:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", DeprecationWarning)
+                await client.get("http://example.invalid/")
+    finally:
+        await runner.cleanup()
+
+    assert seen_headers == ["Basic dXNlcjpwYXNz"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("client_cls,httpx_module", [(HttpxAiohttpClient, httpx), (Httpx2AiohttpClient, httpx2)])
+async def test_proxy_auth_is_sent_on_connect(client_cls, httpx_module) -> None:
+    seen_requests = []
+
+    async def handler(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        seen_requests.append(await reader.readuntil(b"\r\n\r\n"))
+        writer.write(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
+        await writer.drain()
+        writer.close()
+
+    server = await asyncio.start_server(handler, "localhost", 0)
+    port = server.sockets[0].getsockname()[1]
+
+    try:
+        async with client_cls(proxy=f"http://user:pass@localhost:{port}") as client:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", DeprecationWarning)
+                with pytest.raises(httpx_module.ProxyError):
+                    await client.get("https://example.invalid/")
+    finally:
+        server.close()
+
+    assert seen_requests[0].startswith(b"CONNECT example.invalid:443 ")
+    assert b"\r\nproxy-authorization: basic dxnlcjpwyxnz\r\n" in seen_requests[0].lower()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("client_cls", [HttpxAiohttpClient, Httpx2AiohttpClient])
+async def test_streamed_upload_through_authenticated_proxy(client_cls) -> None:
+    seen_requests = []
+
+    async def handler(request: web.Request) -> web.Response:
+        seen_requests.append((request.headers.get("Proxy-Authorization"), await request.read()))
+        return web.Response()
+
+    app = web.Application()
+    app.router.add_post("/{tail:.*}", handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "localhost", 0)
+    await site.start()
+    port = runner.addresses[0][1]
+
+    async def body():
+        yield b"hello "
+        yield b"world"
+
+    try:
+        async with client_cls(proxy=f"http://user:pass@localhost:{port}") as client:
+            await client.post("http://example.invalid/", content=body())
+    finally:
+        await runner.cleanup()
+
+    assert seen_requests == [("Basic dXNlcjpwYXNz", b"hello world")]
