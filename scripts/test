@@ -4,5 +4,13 @@ set -e
 
 AIOHTTP_VERSION="${AIOHTTP_VERSION:-3.10.0}"  # minimum supported version
 
+if [ "$AIOHTTP_VERSION" = "master" ]; then
+    # The unreleased aiohttp, built without the C extensions (they need extra build steps)
+    export AIOHTTP_NO_EXTENSIONS=1
+    aiohttp="aiohttp @ git+https://github.com/aio-libs/aiohttp@master"
+else
+    aiohttp="aiohttp==$AIOHTTP_VERSION"
+fi
+
 echo "==> Running tests with aiohttp $AIOHTTP_VERSION"
-uv run --with "aiohttp==$AIOHTTP_VERSION" pytest --cov=./ --cov-report=xml tests/local "$@"
+uv run --with "$aiohttp" pytest --cov=./ --cov-report=xml tests/local "$@"

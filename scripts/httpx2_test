@@ -16,10 +16,19 @@ if [ ! -d "$checkout" ]; then
     git clone --quiet --depth 1 --branch "v$HTTPX2_VERSION" https://github.com/pydantic/httpx2 "$checkout"
 fi
 
+if [ "$AIOHTTP_VERSION" = "master" ]; then
+    # The unreleased aiohttp, built without the C extensions (they need extra build steps)
+    export AIOHTTP_NO_EXTENSIONS=1
+    aiohttp="aiohttp @ git+https://github.com/aio-libs/aiohttp@master"
+else
+    aiohttp="aiohttp==$AIOHTTP_VERSION"
+fi
+
 echo "==> Running httpx2 $HTTPX2_VERSION tests with aiohttp $AIOHTTP_VERSION"
-PYTHONPATH="$root/tests/compat" uv run --no-project --python "${UV_PYTHON:-3.12}" \
-    --with-editable "$root" \
-    --with "aiohttp==$AIOHTTP_VERSION" \
+# httpx-aiohttp comes from the source tree, so its aiohttp version pin doesn't apply.
+PYTHONPATH="$root/src:$root/tests/compat" uv run --no-project --python "${UV_PYTHON:-3.12}" \
+    --with "$aiohttp" \
+    --with httpx \
     --with "httpx2[brotli,cli,http2,socks,ws,zstd]==$HTTPX2_VERSION" \
     --with "httpcore2[asyncio,trio,http2,socks]==$HTTPX2_VERSION" \
     --with chardet --with cryptography --with flaky --with pytest --with pytest-httpbin \

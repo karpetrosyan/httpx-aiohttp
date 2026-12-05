@@ -16,3 +16,5 @@ AIOHTTP_VERSION="3.14.*" scripts/httpx2_test
 ```
 
 In CI, the tests run against every supported aiohttp minor version.
+
+`AIOHTTP_VERSION=master` runs them against the unreleased aiohttp from its `master` branch (it needs Python 3.11+). CI does that too, in a job that is allowed to fail.
