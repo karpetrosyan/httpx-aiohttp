@@ -167,6 +167,7 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
                 method=request.method,
                 url=str(request.url) if request.url else "https://127.0.0.1:8000/",
                 headers=request.headers,
+                skip_auto_headers=("User-Agent", "Accept", "Accept-Encoding", "Content-Type"),
                 data=data,
                 allow_redirects=False,
                 auto_decompress=False,

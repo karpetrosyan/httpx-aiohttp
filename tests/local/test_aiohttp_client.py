@@ -93,3 +93,32 @@ async def test_cleared_cookies_are_not_resent(client_cls) -> None:
         await runner.cleanup()
 
     assert seen_cookies == [None, "sid=abc", None]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("client_cls", [HttpxAiohttpClient, Httpx2AiohttpClient])
+async def test_removed_default_headers_are_not_readded(client_cls) -> None:
+    seen_headers = []
+
+    async def handler(request: web.Request) -> web.Response:
+        seen_headers.append(request.headers)
+        return web.Response()
+
+    app = web.Application()
+    app.router.add_post("/", handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "localhost", 0)
+    await site.start()
+    port = runner.addresses[0][1]
+
+    try:
+        async with client_cls() as client:
+            for header in ("User-Agent", "Accept", "Accept-Encoding"):
+                del client.headers[header]
+            await client.post(f"http://localhost:{port}/", content=b"data")
+    finally:
+        await runner.cleanup()
+
+    for header in ("User-Agent", "Accept", "Accept-Encoding", "Content-Type"):
+        assert header not in seen_headers[0]
