@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+
+set -e
+
+# Runs the upstream httpx2 test suite against the aiohttp transport.
+# httpx2 needs Python 3.11+, so this doesn't use the project environment.
+# The tests rely on relative paths, so pytest has to start inside the checkout.
+HTTPX2_VERSION="${HTTPX2_VERSION:-2.18.0}"
+AIOHTTP_VERSION="${AIOHTTP_VERSION:-3.10.0}"  # minimum supported version
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+checkout="$root/.cache/httpx2-$HTTPX2_VERSION"
+
+if [ ! -d "$checkout" ]; then
+    echo "==> Fetching httpx2 $HTTPX2_VERSION tests"
+    git clone --quiet --depth 1 --branch "v$HTTPX2_VERSION" https://github.com/pydantic/httpx2 "$checkout"
+fi
+
+echo "==> Running httpx2 $HTTPX2_VERSION tests with aiohttp $AIOHTTP_VERSION"
+PYTHONPATH="$root/tests/compat" uv run --no-project --python "${UV_PYTHON:-3.12}" \
+    --with-editable "$root" \
+    --with "aiohttp==$AIOHTTP_VERSION" \
+    --with "httpx2[brotli,cli,http2,socks,ws,zstd]==$HTTPX2_VERSION" \
+    --with "httpcore2[asyncio,trio,http2,socks]==$HTTPX2_VERSION" \
+    --with chardet --with cryptography --with flaky --with pytest --with pytest-httpbin \
+    --with pytest-trio --with starlette --with trio --with trustme --with uvicorn \
+    --with websockets --with werkzeug \
+    bash -c 'cd "$0" && exec pytest tests/httpx2 -p httpx2_plugin "$@"' "$checkout" "$@"

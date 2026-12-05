@@ -15,14 +15,20 @@ jobs:
       matrix:
         os: ["ubuntu-latest"]
         python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        # The first entry is the exact minimum supported version.
+        aiohttp-version: ["3.10.0", "3.11.*", "3.12.*", "3.13.*", "3.14.*"]
+        exclude:
+          # No wheels for these Python versions
+          - { python-version: "3.13", aiohttp-version: "3.10.0" }
+          - { python-version: "3.14", aiohttp-version: "3.10.0" }
+          - { python-version: "3.14", aiohttp-version: "3.11.*" }
+          - { python-version: "3.14", aiohttp-version: "3.12.*" }
 
     runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout (official GitHub action)
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Install uv (official Astral action)
         uses: astral-sh/setup-uv@v5
@@ -41,10 +47,19 @@ jobs:
         run: scripts/lint
 
       - name: Run tests
+        env:
+          AIOHTTP_VERSION: ${{ matrix.aiohttp-version }}
         run: |
-          uv pip --directory=tests/httpx install -r requirements.txt
+          # Otherwise uv prefers the locked patch release over the latest one
+          uv lock --upgrade-package aiohttp
           scripts/test
-          scripts/httpx_test.py
+
+      - name: Run httpx2 tests
+        # httpx2 requires Python 3.11+
+        if: matrix.python-version != '3.10'
+        env:
+          AIOHTTP_VERSION: ${{ matrix.aiohttp-version }}
+        run: scripts/httpx2_test
 
       - name: Upload Coverage
         if: runner.os != 'macOS'

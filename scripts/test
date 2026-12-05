@@ -2,5 +2,7 @@
 
 set -e
 
-echo "==> Running tests"
-uv run pytest --cov=./ --cov-report=xml tests/local "$@"
+AIOHTTP_VERSION="${AIOHTTP_VERSION:-3.10.0}"  # minimum supported version
+
+echo "==> Running tests with aiohttp $AIOHTTP_VERSION"
+uv run --with "aiohttp==$AIOHTTP_VERSION" pytest --cov=./ --cov-report=xml tests/local "$@"
