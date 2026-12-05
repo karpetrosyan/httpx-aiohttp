@@ -6,6 +6,7 @@ import aiohttp
 import httpx
 import httpx2
 import pytest
+from aiohttp.client_reqrep import ConnectionKey
 
 from httpx_aiohttp import HttpxAiohttpClient, transport
 from httpx_aiohttp.httpx2 import Httpx2AiohttpClient
@@ -38,7 +39,7 @@ async def test_response_is_closed_after_request(client_cls, stream_cls) -> None:
         assert call_count == 1
 
 
-CONNECTION_KEY = aiohttp.client_reqrep.ConnectionKey("example.com", 443, True, True, None, None, None)
+CONNECTION_KEY = ConnectionKey("example.com", 443, True, True, None, None, None)
 
 EXC_CASES = [
     (lambda: aiohttp.ClientConnectorError(CONNECTION_KEY, OSError(61, "refused")), "ConnectError"),
