@@ -6,6 +6,7 @@ import aiohttp
 import httpx
 import httpx2
 import pytest
+from aiohttp import web
 from aiohttp.client_reqrep import ConnectionKey
 
 from httpx_aiohttp import HttpxAiohttpClient, transport
@@ -60,3 +61,35 @@ def test_aiohttp_exceptions_are_mapped(transport_module, httpx_module, make_exc,
             raise make_exc()
 
     assert type(exc_info.value) is getattr(httpx_module, expected)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("client_cls", [HttpxAiohttpClient, Httpx2AiohttpClient])
+async def test_cleared_cookies_are_not_resent(client_cls) -> None:
+    seen_cookies = []
+
+    async def handler(request: web.Request) -> web.Response:
+        seen_cookies.append(request.headers.get("Cookie"))
+        response = web.Response()
+        response.set_cookie("sid", "abc")
+        return response
+
+    app = web.Application()
+    app.router.add_get("/", handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "localhost", 0)
+    await site.start()
+    port = runner.addresses[0][1]
+
+    try:
+        async with client_cls() as client:
+            url = f"http://localhost:{port}/"
+            await client.get(url)
+            await client.get(url)
+            client.cookies.clear()
+            await client.get(url)
+    finally:
+        await runner.cleanup()
+
+    assert seen_cookies == [None, "sid=abc", None]

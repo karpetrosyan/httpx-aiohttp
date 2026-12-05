@@ -140,7 +140,7 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
                     local_addr=(self.local_address, 0) if self.local_address else None,
                     **limit_kwarg,  # type: ignore
                 )
-            return ClientSession(connector=connector)
+            return ClientSession(connector=connector, cookie_jar=aiohttp.DummyCookieJar())
 
     async def handle_async_request(
         self,
