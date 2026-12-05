@@ -196,3 +196,28 @@ async def test_max_connections_none_means_unlimited(transport_module, httpx_modu
         assert session.connector.limit == 0
     finally:
         await session.close()
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("client_cls,httpx_module", [(HttpxAiohttpClient, httpx), (Httpx2AiohttpClient, httpx2)])
+async def test_keepalive_expiry_none_reuses_connection(client_cls, httpx_module) -> None:
+    async def handler(request: web.Request) -> web.Response:
+        return web.Response()
+
+    app = web.Application()
+    app.router.add_get("/", handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "localhost", 0)
+    await site.start()
+    port = runner.addresses[0][1]
+
+    try:
+        async with client_cls(limits=httpx_module.Limits(keepalive_expiry=None)) as client:
+            url = f"http://localhost:{port}/"
+            await client.get(url)
+            response = await client.get(url)
+    finally:
+        await runner.cleanup()
+
+    assert response.status_code == 200

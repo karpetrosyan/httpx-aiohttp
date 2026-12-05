@@ -128,15 +128,19 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
                 if self.limits.max_connections is not None
                 else {"limit": 0}
             )
+            # aiohttp < 3.14.4 crashes on keepalive_timeout=None, so "never expire" is a year.
+            keepalive_timeout = (
+                self.limits.keepalive_expiry if self.limits.keepalive_expiry is not None else 365 * 24 * 60 * 60
+            )
             if self.uds:
                 connector = aiohttp.UnixConnector(
                     path=self.uds,
-                    keepalive_timeout=self.limits.keepalive_expiry,
+                    keepalive_timeout=keepalive_timeout,
                     **limit_kwarg,  # type: ignore
                 )
             else:
                 connector = aiohttp.TCPConnector(
-                    keepalive_timeout=self.limits.keepalive_expiry,
+                    keepalive_timeout=keepalive_timeout,
                     ssl=self.ssl_context,
                     local_addr=(self.local_address, 0) if self.local_address else None,
                     **limit_kwarg,  # type: ignore
