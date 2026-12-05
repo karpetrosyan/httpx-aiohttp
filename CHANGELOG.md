@@ -1,4 +1,36 @@
 
+## What's Changed in 0.3.0
+### ✅ Testing
+
+* run tests against aiohttp master by @karpetrosyan
+* run httpx2 test suite and test against all supported aiohttp versions by @karpetrosyan
+### 🐛 Bug Fixes
+
+* pass ssl context per request instead of deprecated connector argument by @karpetrosyan
+* stop using deprecated aiohttp BasicAuth and proxy_auth by @karpetrosyan
+* do not configure the root logger on http2=True by @karpetrosyan
+* do not crash on keepalive_expiry=None by @karpetrosyan
+* treat max_connections=None as unlimited by @karpetrosyan
+* do not let the pool timeout cap connection time by @karpetrosyan
+* do not let yarl rewrite request URLs by @karpetrosyan
+* do not let aiohttp re-add headers removed in httpx by @karpetrosyan
+* do not allow aiohttp to handle cookies, only httpx by @karpetrosyan
+* correct aiohttp exception mapping by @karpetrosyan
+### 📚 Documentation
+
+* update compatibility notes for timeouts, proxies and headers by @karpetrosyan
+* highlight python code by @karpetrosyan
+### 🚀 Features
+
+* drop support for Python 3.9 by @karpetrosyan
+
+
+### Contributors
+* @karpetrosyan
+
+**Full Changelog**: https://github.com/karpetrosyan/httpx-aiohttp/compare/0.2.0...0.3.0
+
+
 ## What's Changed in 0.2.0
 ### 📚 Documentation
 
@@ -10,8 +42,8 @@
 
 
 ### Contributors
-* @craigie-ant
 * @karpetrosyan
+* @craigie-ant
 
 **Full Changelog**: https://github.com/karpetrosyan/httpx-aiohttp/compare/0.1.12...0.2.0
 
