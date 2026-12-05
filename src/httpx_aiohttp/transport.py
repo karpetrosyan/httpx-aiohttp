@@ -176,7 +176,7 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
                 timeout=ClientTimeout(
                     sock_connect=timeout.get("connect"),
                     sock_read=timeout.get("read"),
-                    connect=timeout.get("pool"),
+                    connect=timeout.get("connect"),
                 ),
                 server_hostname=sni_hostname,
                 proxy=str(self.proxy.url) if self.proxy else None,

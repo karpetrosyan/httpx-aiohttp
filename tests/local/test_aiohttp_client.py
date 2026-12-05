@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from unittest.mock import patch
 
 import aiohttp
@@ -149,3 +150,38 @@ async def test_url_is_not_rewritten(client_cls) -> None:
         await runner.cleanup()
 
     assert seen_paths == [request.url.raw_path.decode()]
+
+
+class SlowResolver(aiohttp.ThreadedResolver):
+    async def resolve(self, *args, **kwargs):
+        await asyncio.sleep(0.5)
+        return await super().resolve(*args, **kwargs)
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "client_cls,transport_module,httpx_module",
+    [(HttpxAiohttpClient, transport, httpx), (Httpx2AiohttpClient, httpx2_transport, httpx2)],
+)
+async def test_pool_timeout_does_not_cap_connect(client_cls, transport_module, httpx_module) -> None:
+    async def handler(request: web.Request) -> web.Response:
+        return web.Response()
+
+    app = web.Application()
+    app.router.add_get("/", handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "localhost", 0)
+    await site.start()
+    port = runner.addresses[0][1]
+
+    session = aiohttp.ClientSession(connector=aiohttp.TCPConnector(resolver=SlowResolver()))
+    timeout = httpx_module.Timeout(5, connect=3, pool=0.2)
+
+    try:
+        async with client_cls(transport=transport_module.AiohttpTransport(client=session), timeout=timeout) as client:
+            response = await client.get(f"http://localhost:{port}/")
+    finally:
+        await runner.cleanup()
+
+    assert response.status_code == 200
