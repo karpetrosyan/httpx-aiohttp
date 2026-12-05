@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import ssl
 import warnings
 from unittest.mock import patch
 
@@ -8,6 +9,7 @@ import aiohttp
 import httpx
 import httpx2
 import pytest
+import trustme
 from aiohttp import web
 from aiohttp.client_reqrep import ConnectionKey
 
@@ -314,3 +316,62 @@ async def test_streamed_upload_through_authenticated_proxy(client_cls) -> None:
         await runner.cleanup()
 
     assert seen_requests == [("Basic dXNlcjpwYXNz", b"hello world")]
+
+
+async def start_https_server(ca: trustme.CA) -> tuple[web.AppRunner, int]:
+    async def handler(request: web.Request) -> web.Response:
+        return web.Response()
+
+    server_context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ca.issue_cert("localhost").configure_cert(server_context)
+
+    app = web.Application()
+    app.router.add_get("/", handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "localhost", 0, ssl_context=server_context)
+    await site.start()
+    return runner, runner.addresses[0][1]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("client_cls,httpx_module", [(HttpxAiohttpClient, httpx), (Httpx2AiohttpClient, httpx2)])
+async def test_verify_is_used_without_deprecated_api(client_cls, httpx_module) -> None:
+    ca = trustme.CA()
+    client_context = ssl.create_default_context()
+    ca.configure_trust(client_context)
+    runner, port = await start_https_server(ca)
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", DeprecationWarning)
+            async with client_cls(verify=client_context) as client:
+                response = await client.get(f"https://localhost:{port}/")
+            async with client_cls() as client:
+                with pytest.raises(httpx_module.ConnectError):
+                    await client.get(f"https://localhost:{port}/")
+    finally:
+        await runner.cleanup()
+
+    assert response.status_code == 200
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("transport_module,httpx_module", [(transport, httpx), (httpx2_transport, httpx2)])
+async def test_provided_session_keeps_its_own_ssl_settings(transport_module, httpx_module) -> None:
+    ca = trustme.CA()
+    client_context = ssl.create_default_context()
+    ca.configure_trust(client_context)
+    runner, port = await start_https_server(ca)
+
+    try:
+        with warnings.catch_warnings():
+            # Passing ssl to the connector is deprecated in aiohttp 4, but it still works there
+            warnings.simplefilter("ignore", DeprecationWarning)
+            session = aiohttp.ClientSession(connector=aiohttp.TCPConnector(ssl=client_context))
+        async with httpx_module.AsyncClient(transport=transport_module.AiohttpTransport(client=session)) as client:
+            response = await client.get(f"https://localhost:{port}/")
+    finally:
+        await runner.cleanup()
+
+    assert response.status_code == 200

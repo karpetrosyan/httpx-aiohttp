@@ -117,6 +117,10 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
         self.local_address = local_address
 
         self.client = client
+        # A session created here gets the SSL context with every request, because
+        # passing it to the connector is deprecated in aiohttp 4.
+        # A provided session keeps its own SSL settings.
+        self._request_ssl: ssl.SSLContext | bool = ssl_context if client is None else True
 
     def get_client(self) -> ClientSession:
         if callable(self.client):
@@ -144,7 +148,6 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
             else:
                 connector = aiohttp.TCPConnector(
                     keepalive_timeout=keepalive_timeout,
-                    ssl=self.ssl_context,
                     local_addr=(self.local_address, 0) if self.local_address else None,
                     **limit_kwarg,  # type: ignore
                 )
@@ -201,6 +204,7 @@ class AiohttpTransport(httpx.AsyncBaseTransport):
                     sock_read=timeout.get("read"),
                     connect=timeout.get("connect"),
                 ),
+                ssl=self._request_ssl,
                 server_hostname=sni_hostname,
                 proxy=str(self.proxy.url) if self.proxy else None,
                 proxy_headers=proxy_headers,
